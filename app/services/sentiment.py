@@ -38,7 +38,7 @@ from app.data.lexicon import (
     score_to_label,
 )
 from app.schemas.news import SentimentResult
-from app.services.text import lemma, tokenize
+from app.services.text import STOPWORDS, lemma, tokenize
 
 _MODIFIER_WINDOW = 3  # how many tokens a negation/modifier/partner can reach
 _POST_NEG_WINDOW = 2  # how far after a term a post-negation ("нет") can sit
@@ -171,18 +171,30 @@ class LexiconSentiment:
         """Collect intensifier/diminisher multiplier and negation around a span."""
         modifier = 1.0
         negated = False
-        # Pre-position: window before the span, plus anything between lo and hi
-        # ("прибыль не упала" puts "не" inside the metric+change span).
-        for k in range(max(0, lo - _MODIFIER_WINDOW), hi + 1):
-            if k in (lo, hi):
-                continue  # the polarity tokens themselves
+
+        # Inside the span: "прибыль не упала" puts "не" between metric & change.
+        for k in range(lo + 1, hi):
             w = lemmas[k]
             if w in PRE_NEGATIONS:
                 negated = not negated
-            if w in INTENSIFIERS:
+            modifier *= INTENSIFIERS.get(w, 1.0)
+            modifier *= DIMINISHERS.get(w, 1.0)
+
+        # Leftward from the span: a negation/modifier only reaches the term across
+        # "transparent" tokens (other modifiers, stopwords). A contentful word in
+        # between absorbs the negation — "не [исключены] проблемы" negates
+        # "исключены", not "проблемы" — so stop the scan at the first such token.
+        for k in range(lo - 1, max(-1, lo - 1 - _MODIFIER_WINDOW), -1):
+            w = lemmas[k]
+            if w in PRE_NEGATIONS:
+                negated = not negated
+            elif w in INTENSIFIERS:
                 modifier *= INTENSIFIERS[w]
-            if w in DIMINISHERS:
+            elif w in DIMINISHERS:
                 modifier *= DIMINISHERS[w]
+            elif w not in STOPWORDS:
+                break  # opaque content token shields the term from the negation
+
         # Post-position negation: "роста нет".
         for k in range(hi + 1, min(len(lemmas), hi + 1 + _POST_NEG_WINDOW)):
             if lemmas[k] in POST_NEGATIONS:

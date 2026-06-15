@@ -77,6 +77,33 @@ def test_genitive_change_noun_composition():
     assert s.analyze("снижение прибыли разочаровало инвесторов").score < 0
 
 
+def test_negation_does_not_jump_over_content_word():
+    """'не исключены проблемы' — "не" binds to "исключены", not "проблемы",
+    so the phrase must stay negative (problems are likely), not flip positive."""
+    assert s.analyze("Не исключены проблемы с поставками").score < 0
+
+
+def test_adjacent_negation_still_flips():
+    """Guard the fix didn't disable legitimate negation reach."""
+    assert s.analyze("прибыль не выросла").score < 0
+    assert s.analyze("без убытков").score > 0
+    assert s.analyze("резко упали акции").score < -0.3  # intensifier still reaches
+
+
+def test_legal_regulatory_vocabulary_is_negative():
+    """Expanded lexicon must cover forensic/legal news (Часть 1: экономбезопасность)."""
+    assert s.analyze("Топ-менеджера арестовали по делу о хищении").score < -0.3
+    assert s.analyze("Суд вынес приговор по делу о взятке").score < -0.3
+    assert s.analyze("Роскомнадзор оштрафовал оператора за утечку").score < -0.3
+
+
+def test_new_metric_composition():
+    """New metrics compose with direction like the seed ones."""
+    assert s.analyze("маржа компании выросла").score > 0
+    assert s.analyze("издержки резко выросли").score < 0
+    assert s.analyze("себестоимость снизилась").score > 0
+
+
 def test_multi_metric_clause_binds_correctly():
     """Each verb must bind to its own subject, not the nearest metric token."""
     r = s.analyze("Долг компании снизился, прибыль выросла")

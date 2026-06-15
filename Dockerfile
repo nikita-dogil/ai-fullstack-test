@@ -1,24 +1,26 @@
-FROM python:3.12-slim AS base
+FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
+# Non-root user created up front so app files can be owned via COPY --chown
+# (avoids a separate `chown -R` layer).
+RUN useradd --create-home --uid 10001 appuser
+
 WORKDIR /app
 
-# System deps kept minimal; psycopg2-binary ships its own libpq.
+# Install deps before copying code: edits to app/ won't invalidate this layer.
+# psycopg2-binary / numpy / pymorphy3 ship wheels, so no build toolchain needed.
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 
-COPY app ./app
-COPY data ./data
+COPY --chown=appuser:appuser app ./app
+COPY --chown=appuser:appuser data ./data
 
-EXPOSE 8000
-
-# Run as non-root.
-RUN useradd --create-home appuser && chown -R appuser /app
 USER appuser
+EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health').status==200 else 1)"
