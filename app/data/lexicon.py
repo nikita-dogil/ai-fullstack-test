@@ -28,23 +28,54 @@ POSITIVE: dict[str, float] = {
 }
 
 NEGATIVE: dict[str, float] = {
-    "падение": -0.7, "упасть": -0.7, "снизить": -0.5, "снижение": -0.5,
+    "падение": -0.7, "упасть": -0.7, "снизить": -0.5, "снизиться": -0.5, "снижение": -0.5,
     "убыток": -0.8, "убыточный": -0.8, "кризис": -0.8, "долг": -0.4,
     "банкротство": -0.9, "банкрот": -0.9, "штраф": -0.6, "санкция": -0.6,
     "иск": -0.5, "суд": -0.4, "расследование": -0.5, "обыск": -0.7,
-    "увольнение": -0.6, "уволить": -0.6, "сокращение": -0.5, "сократить": -0.5,
+    "увольнение": -0.6, "уволить": -0.6, "сокращение": -0.5, "сократить": -0.5, "сократиться": -0.5,
     "проблема": -0.5, "риск": -0.4, "угроза": -0.6, "авария": -0.8,
     "утечка": -0.6, "взлом": -0.7, "мошенничество": -0.8, "коррупция": -0.8,
     "скандал": -0.7, "провал": -0.8, "провалить": -0.8, "потеря": -0.6,
-    "потерять": -0.6, "дефолт": -0.9, "обвал": -0.8, "спад": -0.6,
+    "потерять": -0.6, "дефолт": -0.9, "обвал": -0.8, "обвалиться": -0.8,
+    "рухнуть": -0.8, "обрушиться": -0.8, "обрушение": -0.8, "спад": -0.6,
     "задержка": -0.4, "приостановить": -0.5, "приостановка": -0.5, "отзыв": -0.4,
     "нарушение": -0.6, "претензия": -0.5, "негативный": -0.6, "отрицательный": -0.6,
     "сбой": -0.6, "дефицит": -0.5, "просрочка": -0.5, "блокировка": -0.5,
     "забастовка": -0.6, "пожар": -0.7, "жалоба": -0.4, "критика": -0.5,
 }
 
-# Negation words flip polarity of the next sentiment term within a window.
-NEGATIONS: frozenset[str] = frozenset({"не", "нет", "без", "ни", "никакой", "отсутствие", "отнюдь"})
+# Negation handling is position-aware:
+#   * PRE_NEGATIONS precede the term and flip it:  "не вырос", "без убытков".
+#   * POST_NEGATIONS follow the term and flip it:  "роста нет", "прибыли нет".
+# "нет" works both ways ("нет роста" / "роста нет"), so it appears in both sets.
+PRE_NEGATIONS: frozenset[str] = frozenset({"не", "нет", "без", "ни", "никакой", "отсутствие", "отнюдь"})
+POST_NEGATIONS: frozenset[str] = frozenset({"нет", "отсутствовать", "отсутствие"})
+
+# Directional-change words and "metric" nouns power compositional sentiment:
+# the polarity of "<metric> <change>" is quality(metric) × direction(change).
+# So reducing a bad metric is positive ("убыток сократился") while a good metric
+# falling is negative ("прибыль упала") — cases a flat sum gets backwards.
+# Standalone (no metric nearby) these words keep their own polarity above.
+INCREASE: frozenset[str] = frozenset({
+    "рост", "расти", "вырасти", "увеличение", "увеличить", "увеличиться",
+    "повышение", "повысить", "повыситься",
+})
+DECREASE: frozenset[str] = frozenset({
+    "падение", "упасть", "снижение", "снизить", "снизиться",
+    "сокращение", "сократить", "сократиться", "спад", "обвал", "обвалиться", "рухнуть",
+})
+POSITIVE_METRICS: frozenset[str] = frozenset({"прибыль", "выручка", "спрос", "дивиденд"})
+NEGATIVE_METRICS: frozenset[str] = frozenset({"убыток", "долг", "штраф", "потеря", "дефицит", "просрочка"})
+
+# Change words whose metric is the grammatical SUBJECT and sits *before* them
+# (reflexive/intransitive verbs: "прибыль выросла", "долг снизился"). All other
+# change words take the metric *after* them — change nouns and transitive verbs
+# ("рост прибыли", "увеличил прибыль"). Used to disambiguate which metric a verb
+# binds to when several are nearby.
+CHANGE_METRIC_BEFORE: frozenset[str] = frozenset({
+    "вырасти", "расти", "упасть", "снизиться", "сократиться",
+    "увеличиться", "повыситься", "обвалиться", "рухнуть",
+})
 
 # Multiplicative modifiers applied to the magnitude of the next sentiment term.
 INTENSIFIERS: dict[str, float] = {

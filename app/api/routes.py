@@ -14,8 +14,8 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
-from app.db.models import Article, Cluster
+from app.db.models import Article
+from app.db.repository import persist_clusters
 from app.db.session import get_session
 from app.schemas.news import (
     AnalyzeRequest,
@@ -24,14 +24,15 @@ from app.schemas.news import (
     SentimentRequest,
     SentimentResult,
 )
-from app.services.pipeline import AnalysisPipeline
-from app.services.sentiment import build_sentiment_provider
+from app.services.pipeline import AnalysisPipeline, aggregate_company_backgrounds
 
 router = APIRouter()
 
 # Pipeline holds the (possibly model-backed) providers; build once per process.
+# Reuse its sentiment provider for the standalone /sentiment endpoint so we
+# don't construct a second (LLM) client.
 _pipeline = AnalysisPipeline()
-_sentiment = build_sentiment_provider(get_settings())
+_sentiment = _pipeline.sentiment
 
 
 @router.get("/health", tags=["ops"])
@@ -53,35 +54,7 @@ def analyze(req: AnalyzeRequest) -> AnalyzeResponse:
 @router.post("/analyze/persist", response_model=AnalyzeResponse, tags=["analysis"])
 def analyze_persist(req: AnalyzeRequest, session: Session = Depends(get_session)) -> AnalyzeResponse:
     clusters = _pipeline.analyze(req.items)
-
-    for cluster in clusters:
-        db_cluster = Cluster(
-            company=cluster.company,
-            location=cluster.location,
-            industry=cluster.industry,
-            size=cluster.size,
-            avg_sentiment=cluster.avg_sentiment,
-        )
-        session.add(db_cluster)
-        session.flush()  # assign cluster id
-        for member in cluster.members:
-            session.add(
-                Article(
-                    external_id=member.item.external_id,
-                    url=member.item.url,
-                    source=member.item.source,
-                    title=member.item.title,
-                    body=member.item.body,
-                    published_at=member.item.published_at,
-                    company=member.attributes.company,
-                    location=member.attributes.location,
-                    industry=member.attributes.industry,
-                    sentiment_score=member.sentiment.score,
-                    sentiment_label=member.sentiment.label,
-                    cluster_id=db_cluster.id,
-                )
-            )
-    session.commit()
+    persist_clusters(session, clusters)  # idempotent: skips already-stored external_ids
     return AnalyzeResponse(total=len(req.items), clusters=clusters)
 
 
@@ -91,29 +64,4 @@ def companies(session: Session = Depends(get_session)) -> list[CompanyBackground
     rows = session.execute(
         select(Article.company, Article.sentiment_score).where(Article.company.is_not(None))
     ).all()
-
-    from collections import defaultdict
-
-    from app.data.lexicon import score_to_label
-
-    by_company: dict[str, list[float]] = defaultdict(list)
-    for company, score in rows:
-        if score is not None:
-            by_company[company].append(score)
-
-    result = []
-    for company, scores in by_company.items():
-        avg = sum(scores) / len(scores)
-        result.append(
-            CompanyBackground(
-                company=company,
-                articles=len(scores),
-                avg_sentiment=round(avg, 4),
-                sentiment_label=score_to_label(avg),
-                positive=sum(1 for s in scores if s > 0.1),
-                neutral=sum(1 for s in scores if -0.1 <= s <= 0.1),
-                negative=sum(1 for s in scores if s < -0.1),
-            )
-        )
-    result.sort(key=lambda c: c.avg_sentiment)
-    return result
+    return aggregate_company_backgrounds(rows)

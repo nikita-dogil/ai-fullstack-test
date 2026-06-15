@@ -24,9 +24,11 @@ services:
       DATABASE_URL: postgresql+psycopg2://news:news@db:5432/news
       SENTIMENT_BACKEND: ${SENTIMENT_BACKEND:-lexicon}
       EXTRACTION_BACKEND: ${EXTRACTION_BACKEND:-rules}
-      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      # Non-empty defaults so an unset var can't blank out the config defaults
+      # (an empty LLM_BASE_URL/LLM_MODEL would break the llm backend).
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://openrouter.ai/api/v1}
       LLM_API_KEY: ${LLM_API_KEY:-}
-      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_MODEL: ${LLM_MODEL:-anthropic/claude-haiku-4.5}
     ports:
       - "8000:8000"
 

@@ -9,6 +9,7 @@ script, tests, or a future background worker without modification.
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Iterable
 
 from app.core.config import Settings, get_settings
 from app.data.lexicon import score_to_label
@@ -29,6 +30,11 @@ class AnalysisPipeline:
         self._settings = settings or get_settings()
         self._extractor = build_extractor(self._settings)
         self._sentiment = build_sentiment_provider(self._settings)
+
+    @property
+    def sentiment(self):
+        """Shared sentiment provider (reused by the /sentiment endpoint)."""
+        return self._sentiment
 
     def analyze_item(self, item: NewsItem) -> tuple[Attributes, Document]:
         text = f"{item.title}. {item.body}".strip()
@@ -79,14 +85,18 @@ class AnalysisPipeline:
         return out
 
 
-def company_backgrounds(clusters: list[ClusterOut]) -> list[CompanyBackground]:
-    """Aggregate per-company 'news background' across all clusters."""
+def aggregate_company_backgrounds(
+    rows: Iterable[tuple[str | None, float | None]],
+) -> list[CompanyBackground]:
+    """Aggregate (company, sentiment_score) pairs into per-company backgrounds.
+
+    Source-agnostic: fed either from in-memory clusters or from DB rows, so the
+    API and the pipeline share one implementation.
+    """
     by_company: dict[str, list[float]] = defaultdict(list)
-    for cluster in clusters:
-        for member in cluster.members:
-            company = member.attributes.company
-            if company:
-                by_company[company].append(member.sentiment.score)
+    for company, score in rows:
+        if company and score is not None:
+            by_company[company].append(score)
 
     result: list[CompanyBackground] = []
     for company, scores in by_company.items():
@@ -104,3 +114,12 @@ def company_backgrounds(clusters: list[ClusterOut]) -> list[CompanyBackground]:
         )
     result.sort(key=lambda c: c.avg_sentiment)  # most negative background first
     return result
+
+
+def company_backgrounds(clusters: list[ClusterOut]) -> list[CompanyBackground]:
+    """Aggregate per-company 'news background' across all clusters."""
+    return aggregate_company_backgrounds(
+        (member.attributes.company, member.sentiment.score)
+        for cluster in clusters
+        for member in cluster.members
+    )

@@ -54,32 +54,19 @@ def main() -> None:
               f"[+{bg.positive} /0 {bg.neutral} /−{bg.negative}]  статей={bg.articles}")
 
     if args.persist:
-        _persist(items, clusters)
-        print("\n[persist] результаты сохранены в БД.")
+        inserted = _persist(clusters)
+        print(f"\n[persist] сохранено новых статей: {inserted} "
+              "(повторный запуск пропустит уже загруженные).")
 
 
-def _persist(items, clusters) -> None:
-    from app.db.models import Article, Base, Cluster
+def _persist(clusters) -> int:
+    from app.db.models import Base
+    from app.db.repository import persist_clusters
     from app.db.session import SessionLocal, engine
 
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as session:
-        for c in clusters:
-            db_cluster = Cluster(
-                company=c.company, location=c.location, industry=c.industry,
-                size=c.size, avg_sentiment=c.avg_sentiment,
-            )
-            session.add(db_cluster)
-            session.flush()
-            for m in c.members:
-                session.add(Article(
-                    external_id=m.item.external_id, url=m.item.url, source=m.item.source,
-                    title=m.item.title, body=m.item.body, published_at=m.item.published_at,
-                    company=m.attributes.company, location=m.attributes.location,
-                    industry=m.attributes.industry, sentiment_score=m.sentiment.score,
-                    sentiment_label=m.sentiment.label, cluster_id=db_cluster.id,
-                ))
-        session.commit()
+        return persist_clusters(session, clusters)
 
 
 if __name__ == "__main__":
