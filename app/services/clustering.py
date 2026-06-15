@@ -1,24 +1,12 @@
 """News clustering (Part 2a).
 
-Groups news by key attributes (company, location, industry) and, within an
-attribute group, merges articles that describe the *same event* using textual
-similarity. Two-level design:
+Two-level design:
+  1. Blocking by attribute key (company → industry → location) to keep the
+     pairwise similarity step scalable.
+  2. TF-IDF + cosine similarity inside each block, with union-find to merge
+     transitive chains (A~B~C → one cluster).
 
-  Level 1 — blocking by attribute key
-      Articles are partitioned by a coarse key (company first, then industry,
-      else location). This is the standard "blocking" trick: it makes the
-      O(n²) similarity step scale, because we only compare articles that already
-      share an attribute instead of all pairs globally.
-
-  Level 2 — similarity merge inside a block
-      Within each block we build TF-IDF vectors over lemmatized tokens and link
-      any pair with cosine similarity ≥ threshold. Transitive links are resolved
-      with a union-find structure, so a chain A~B~C collapses into one cluster
-      even if A and C are not directly similar.
-
-TF-IDF + cosine + union-find are implemented from scratch (numpy only) to make
-the algorithm explicit and dependency-light rather than hiding it behind a
-library call.
+TF-IDF, cosine and union-find are implemented from scratch (numpy only).
 """
 
 from __future__ import annotations
@@ -72,14 +60,13 @@ class Cluster:
         return round(sum(scores) / len(scores), 4) if scores else 0.0
 
 
-# ── union-find ──────────────────────────────────────────────────────────────
 class _UnionFind:
     def __init__(self, n: int) -> None:
         self._parent = list(range(n))
 
     def find(self, x: int) -> int:
         while self._parent[x] != x:
-            self._parent[x] = self._parent[self._parent[x]]  # path compression
+            self._parent[x] = self._parent[self._parent[x]]
             x = self._parent[x]
         return x
 
@@ -89,7 +76,6 @@ class _UnionFind:
             self._parent[rb] = ra
 
 
-# ── TF-IDF (from scratch) ───────────────────────────────────────────────────
 def _tfidf_matrix(token_lists: list[list[str]]) -> np.ndarray:
     """Return an L2-normalized TF-IDF matrix (rows = documents)."""
     vocab: dict[str, int] = {}
@@ -113,7 +99,6 @@ def _tfidf_matrix(token_lists: list[list[str]]) -> np.ndarray:
             tf[row, col] = cnt / len(tokens)
             df[col] += 1
 
-    # Smoothed idf, standard form.
     idf = np.log((1 + n_docs) / (1 + df)) + 1.0
     matrix = tf * idf
 
@@ -137,7 +122,6 @@ def _block_key(attrs: Attributes) -> str:
     return attrs.company or attrs.industry or attrs.location or "__unattributed__"
 
 
-# ── public API ──────────────────────────────────────────────────────────────
 def cluster_documents(
     docs: list[Document],
     *,
@@ -148,14 +132,11 @@ def cluster_documents(
         if not doc.tokens:
             doc.tokens = lemmas(doc.text)
 
-    # IDF is computed over the WHOLE corpus (not per-block): in a 2-document
-    # block the document frequency of shared terms would be 2, giving them the
-    # lowest idf and destroying exactly the similarity we want to detect. Global
-    # idf keeps distinctive shared terms informative.
+    # IDF over the whole corpus, not per-block: in a 2-doc block shared terms
+    # would get df=2 and the lowest idf, destroying the similarity we look for.
     matrix = _tfidf_matrix([d.tokens for d in docs])
     row_of = {id(doc): i for i, doc in enumerate(docs)}
 
-    # Level 1: block by attribute key.
     blocks: dict[str, list[Document]] = defaultdict(list)
     for doc in docs:
         blocks[_block_key(doc.attributes)].append(doc)
@@ -164,7 +145,6 @@ def cluster_documents(
     for block_docs in blocks.values():
         clusters.extend(_cluster_block(block_docs, matrix, row_of, threshold))
 
-    # Largest, then most negative first — surfaces the loudest stories.
     clusters.sort(key=lambda c: (len(c.members), -c.avg_sentiment), reverse=True)
     return clusters
 
@@ -181,8 +161,7 @@ def _cluster_block(
 
     rows = [row_of[id(d)] for d in block_docs]
     sub = matrix[rows]
-    # Cosine similarity = dot product of L2-normalized (global TF-IDF) rows.
-    sim = sub @ sub.T
+    sim = sub @ sub.T  # cosine: dot product of L2-normalized rows
 
     uf = _UnionFind(n)
     for i in range(n):

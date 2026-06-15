@@ -1,20 +1,11 @@
 """Sentiment ranking (Part 2b).
 
-Lexicon-based sentiment analysis tuned for Russian business news, with explicit
-linguistic rules that a naive bag-of-words approach misses:
-
-  * negation    — "не вырос" flips polarity of the following sentiment term;
-  * intensifiers — "резко упал" amplifies magnitude;
-  * diminishers  — "слегка снизился" dampens magnitude.
-
-The per-term contributions are summed and squashed with ``tanh`` into a bounded
-[-1, 1] ranking score, then mapped to a 5-level label. ``matched_terms`` makes
-every decision explainable — important for an analytical product.
-
-Design choice: a transparent, deterministic baseline that runs offline with no
-model downloads. The identical interface (``SentimentProvider``) is implemented
-by the LLM backend, so swapping to a transformer/LLM is a one-line config change
-with no callers affected.
+Lexicon-based sentiment for Russian business news with linguistic rules:
+negation ("не вырос" flips polarity), intensifiers ("резко упал") and
+diminishers ("слегка снизился") scale magnitude. Per-term contributions are
+squashed with ``tanh`` into [-1, 1] and mapped to a 5-level label;
+``matched_terms`` keeps the decision explainable. The same ``SentimentProvider``
+interface is implemented by the LLM backend.
 """
 
 from __future__ import annotations
@@ -32,10 +23,8 @@ from app.data.lexicon import (
 from app.schemas.news import SentimentResult
 from app.services.text import lemma, tokenize
 
-# How many tokens back a negation / modifier can reach.
-_MODIFIER_WINDOW = 3
-# Controls how quickly accumulated polarity saturates toward ±1.
-_SATURATION = 0.6
+_MODIFIER_WINDOW = 3  # how many tokens back a negation/modifier can reach
+_SATURATION = 0.6     # how quickly accumulated polarity saturates toward ±1
 
 
 def _polarity(token_lemma: str) -> float:
@@ -64,7 +53,6 @@ class LexiconSentiment:
 
             modifier = 1.0
             negated = False
-            # Look back over a small window for modifiers / negations.
             for j in range(max(0, i - _MODIFIER_WINDOW), i):
                 prev = lemmatized[j]
                 if prev in NEGATIONS:
@@ -86,11 +74,7 @@ class LexiconSentiment:
         if hits == 0:
             return SentimentResult(score=0.0, label="neutral", confidence=0.3, matched_terms=[])
 
-        # Squash unbounded sum into [-1, 1]; tanh keeps single strong cues from
-        # being diluted while still bounding long articles.
         score = math.tanh(_SATURATION * total)
-
-        # Confidence grows with the number of polarity cues found, capped.
         confidence = min(0.95, 0.4 + 0.12 * hits)
 
         return SentimentResult(

@@ -106,7 +106,7 @@ SENTIMENT_BACKEND=llm
 EXTRACTION_BACKEND=llm
 LLM_BASE_URL=https://openrouter.ai/api/v1   # или http://localhost:11434/v1 (Ollama)
 LLM_API_KEY=...                              # пусто для локальной модели
-LLM_MODEL=anthropic/claude-3.5-haiku         # или локальная модель
+LLM_MODEL=anthropic/claude-haiku-4.5         # или локальная модель
 ```
 
 ## Тесты

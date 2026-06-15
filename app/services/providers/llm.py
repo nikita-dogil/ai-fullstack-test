@@ -1,14 +1,8 @@
 """LLM-backed providers using an OpenAI-compatible Chat Completions API.
 
-Works against:
-  * OpenRouter            (LLM_BASE_URL=https://openrouter.ai/api/v1)
-  * a local model server  (Ollama: http://localhost:11434/v1, LM Studio, vLLM…)
-
-The same wire format covers all of them, so the only difference is base URL,
-API key and model name — all configured via environment variables.
-
-These providers are optional: the service defaults to the offline lexicon/rules
-backends and only instantiates these when *_BACKEND=llm.
+Works against OpenRouter or any local OpenAI-compatible server (Ollama, LM
+Studio, vLLM); the only differences are base URL, API key and model name, all
+set via environment variables. Used only when *_BACKEND=llm.
 """
 
 from __future__ import annotations

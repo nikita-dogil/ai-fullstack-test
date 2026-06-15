@@ -46,12 +46,10 @@ class Article(Base):
     body: Mapped[str] = mapped_column(Text, default="")
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
-    # Extracted attributes.
     company: Mapped[str | None] = mapped_column(String(256), index=True)
     location: Mapped[str | None] = mapped_column(String(256))
     industry: Mapped[str | None] = mapped_column(String(128), index=True)
 
-    # Sentiment ranking.
     sentiment_score: Mapped[float | None] = mapped_column(Float)  # [-1, 1]
     sentiment_label: Mapped[str | None] = mapped_column(String(32))
 

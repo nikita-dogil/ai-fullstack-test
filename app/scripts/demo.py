@@ -63,7 +63,6 @@ def _persist(items, clusters) -> None:
     from app.db.session import SessionLocal, engine
 
     Base.metadata.create_all(bind=engine)
-    by_index = {i: it for i, it in enumerate(items)}  # noqa: F841 - clarity
     with SessionLocal() as session:
         for c in clusters:
             db_cluster = Cluster(

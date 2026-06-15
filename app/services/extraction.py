@@ -1,14 +1,9 @@
 """Attribute extraction: company, location, industry.
 
-Rule-based extractor backed by the seed dictionaries in ``app.data.taxonomy``.
-Steps:
-  1. lemmatize the text once;
-  2. match company / location aliases against both the raw lowercase text
-     (to catch multi-word aliases like "норильский никель") and the lemma set;
-  3. classify industry by counting topical keyword hits and taking the argmax.
-
-Returns ``Attributes`` — the same contract the LLM extractor implements, so the
-clustering stage is agnostic to which backend produced the attributes.
+Rule-based extractor over the seed dictionaries in ``app.data.taxonomy``:
+match company/location aliases (raw text + lemmas, so multi-word aliases like
+"норильский никель" also match) and classify industry by keyword argmax.
+Returns the same ``Attributes`` contract as the LLM extractor.
 """
 
 from __future__ import annotations
@@ -19,7 +14,7 @@ from app.services.text import lemmas, tokenize
 
 
 def _match_alias(raw: str, lemma_set: set[str], aliases: dict[str, list[str]]) -> str | None:
-    best: tuple[int, str] | None = None  # (alias length, canonical) — prefer specific aliases
+    best: tuple[int, str] | None = None  # prefer the longest (most specific) alias
     for canonical, variants in aliases.items():
         for variant in variants:
             hit = variant in raw if " " in variant or "-" in variant else variant in lemma_set
@@ -41,8 +36,7 @@ class RuleExtractor:
     def extract(self, text: str) -> Attributes:
         raw = text.lower()
         tokens_lemmas = set(lemmas(text, drop_stopwords=False))
-        # Also include raw tokens so non-dictionary alias forms still match.
-        tokens_lemmas |= set(tokenize(text))
+        tokens_lemmas |= set(tokenize(text))  # raw tokens for non-dictionary forms
 
         return Attributes(
             company=_match_alias(raw, tokens_lemmas, COMPANY_ALIASES),

@@ -17,14 +17,13 @@ class Settings(BaseSettings):
     # Empty -> local SQLite fallback (see app.db.session). PostgreSQL in docker.
     database_url: str = ""
 
-    # Algorithm backends.
     sentiment_backend: Literal["lexicon", "llm"] = "lexicon"
     extraction_backend: Literal["rules", "llm"] = "rules"
 
     # LLM backend (OpenRouter or any OpenAI-compatible local server).
     llm_base_url: str = "https://openrouter.ai/api/v1"
     llm_api_key: str = ""
-    llm_model: str = "anthropic/claude-3.5-haiku"
+    llm_model: str = "anthropic/claude-haiku-4.5"
     llm_timeout_seconds: float = 30.0
 
     @property

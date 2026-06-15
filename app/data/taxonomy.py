@@ -32,7 +32,6 @@ COMPANY_ALIASES: dict[str, list[str]] = {
     "Татнефть": ["татнефть", "tatneft"],
 }
 
-# Location -> aliases.
 LOCATION_ALIASES: dict[str, list[str]] = {
     "Москва": ["москва", "московский", "москве", "москвы"],
     "Санкт-Петербург": ["санкт-петербург", "петербург", "спб", "питер"],
