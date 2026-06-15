@@ -1,0 +1,18 @@
+# --- Web / API ---
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic==2.10.4
+pydantic-settings==2.7.1
+
+# --- Persistence ---
+SQLAlchemy==2.0.36
+psycopg2-binary==2.9.10        # PostgreSQL driver (production)
+# SQLite is used automatically as a zero-config fallback for local runs.
+
+# --- NLP / algorithms ---
+numpy==2.2.1
+pymorphy3==2.0.2               # Russian lemmatization (graceful fallback if absent)
+pymorphy3-dicts-ru==2.4.417150.4580142
+
+# --- Pluggable LLM backend (OpenRouter / local OpenAI-compatible server) ---
+httpx==0.28.1

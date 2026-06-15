@@ -1,0 +1,22 @@
+[project]
+name = "news-sentiment-poc"
+version = "0.1.0"
+description = "PoC сервиса анализа новостного фона компаний по данным из домена .ru"
+requires-python = ">=3.11"
+readme = "README.md"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+# E501: line length handled by formatter; B008: FastAPI Depends() in defaults is idiomatic.
+ignore = ["E501", "B008"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.coverage.run]
+source = ["app"]
